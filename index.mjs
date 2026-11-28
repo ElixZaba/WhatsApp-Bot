@@ -6,11 +6,20 @@ import makeWASocket, {
 } from "@whiskeysockets/baileys";
 import pino from "pino";
 import QRCode from "qrcode";
+import * as googleTTS from "google-tts-api";
 
 const PORT = process.env.PORT || 3000;
 const CHAT_PERMITIDO = "120363414895255011@g.us";
 let ultimoQR = null;
 let conectado = false;
+
+function azar(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function elegirDeLista(lista) {
+  return lista[Math.floor(Math.random() * lista.length)];
+}
 
 http.createServer(async (req, res) => {
   if (req.url === "/qr") {
@@ -111,9 +120,81 @@ async function iniciarBot() {
           msg.message.extendedTextMessage?.text ||
           ""
         ).trim();
+        const cmd = texto.toLowerCase();
 
-        if (texto.toLowerCase() === "!ping") {
+        if (cmd === "!ping") {
           await sock.sendMessage(chatId, { text: "pong" }, { quoted: msg });
+        } else if (cmd === "!dado") {
+          const num = azar(1, 6);
+          await sock.sendMessage(chatId, { text: `🎲 Salió el *${num}*` }, { quoted: msg });
+        } else if (cmd === "!moneda") {
+          const lado = elegirDeLista(["Cara", "Seca"]);
+          await sock.sendMessage(chatId, { text: `🪙 Salió *${lado}*` }, { quoted: msg });
+        } else if (cmd.startsWith("!elegir ")) {
+          const raw = texto.slice(8).trim();
+          const opciones = raw
+            .split("|")
+            .map((o) => o.trim())
+            .filter(Boolean);
+
+          if (opciones.length < 2) {
+            await sock.sendMessage(
+              chatId,
+              { text: "Usalo así: *!elegir opcion 1 | opcion 2*" },
+              { quoted: msg }
+            );
+          } else {
+            const elegida = elegirDeLista(opciones);
+            await sock.sendMessage(
+              chatId,
+              { text: `🤔 Elijo: *${elegida}*` },
+              { quoted: msg }
+            );
+          }
+        } else if (cmd === "!ruleta") {
+          const tiro = azar(1, 6);
+          const msgRuleta =
+            tiro === 1
+              ? "💥 *¡BANG!* Te tocó el 1."
+              : `😅 Clic... safaste (salió el *${tiro}*).`;
+          await sock.sendMessage(chatId, { text: msgRuleta }, { quoted: msg });
+        } else if (cmd.startsWith("!decir ") || cmd.startsWith("!voz ")) {
+          const frase = texto.slice(7).trim();
+          if (!frase) {
+            await sock.sendMessage(
+              chatId,
+              { text: "Escribí algo después del comando. Ej: *!decir hola gente*" },
+              { quoted: msg }
+            );
+            continue;
+          }
+
+          try {
+            const base64Audio = await googleTTS.getAudioBase64(frase.slice(0, 200), {
+              lang: "es",
+              slow: false,
+              host: "https://translate.google.com",
+              timeout: 10000,
+            });
+            const audioBuffer = Buffer.from(base64Audio, "base64");
+
+            await sock.sendMessage(
+              chatId,
+              {
+                audio: audioBuffer,
+                mimetype: "audio/mpeg",
+                ptt: true,
+              },
+              { quoted: msg }
+            );
+          } catch (err) {
+            console.error("Error generando audio TTS:", err);
+            await sock.sendMessage(
+              chatId,
+              { text: "No pude generar el audio ahora, probá de nuevo." },
+              { quoted: msg }
+            );
+          }
         }
       }
     });

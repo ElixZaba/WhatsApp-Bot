@@ -101,7 +101,7 @@ async function iniciarBot() {
     sock.ev.on("messages.upsert", async ({ messages, type }) => {
       if (type !== "notify") return;
       for (const msg of messages) {
-        if (!msg.message || msg.key.fromMe) continue;
+        if (!msg.message) continue;
         const chatId = msg.key.remoteJid;
         if (!chatId || chatId === "status@broadcast") continue;
         if (chatId !== CHAT_PERMITIDO) continue;

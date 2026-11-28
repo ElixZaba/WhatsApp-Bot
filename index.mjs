@@ -7,6 +7,13 @@ import makeWASocket, {
 import pino from "pino";
 import QRCode from "qrcode";
 import * as googleTTS from "google-tts-api";
+import { execFile } from "child_process";
+import { promisify } from "util";
+import fs from "fs/promises";
+import os from "os";
+import path from "path";
+
+const execFileAsync = promisify(execFile);
 
 const PORT = process.env.PORT || 3000;
 const CHAT_PERMITIDO = "120363414895255011@g.us";
@@ -169,6 +176,11 @@ async function iniciarBot() {
             continue;
           }
 
+          const tmpDir = os.tmpdir();
+          const idUnico = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+          const mp3Path = path.join(tmpDir, `${idUnico}.mp3`);
+          const oggPath = path.join(tmpDir, `${idUnico}.ogg`);
+
           try {
             const base64Audio = await googleTTS.getAudioBase64(frase.slice(0, 200), {
               lang: "es",
@@ -176,24 +188,50 @@ async function iniciarBot() {
               host: "https://translate.google.com",
               timeout: 10000,
             });
-            const audioBuffer = Buffer.from(base64Audio, "base64");
+
+            const mp3Buffer = Buffer.from(base64Audio, "base64");
+            if (!mp3Buffer.length) {
+              throw new Error("El audio generado vino vacío");
+            }
+
+            await fs.writeFile(mp3Path, mp3Buffer);
+
+            await execFileAsync("ffmpeg", [
+              "-y",
+              "-i",
+              mp3Path,
+              "-c:a",
+              "libopus",
+              "-b:a",
+              "32k",
+              "-vbr",
+              "on",
+              "-application",
+              "voip",
+              oggPath,
+            ]);
+
+            const oggBuffer = await fs.readFile(oggPath);
 
             await sock.sendMessage(
               chatId,
               {
-                audio: audioBuffer,
-                mimetype: "audio/mpeg",
+                audio: oggBuffer,
+                mimetype: "audio/ogg; codecs=opus",
                 ptt: true,
               },
               { quoted: msg }
             );
           } catch (err) {
-            console.error("Error generando audio TTS:", err);
+            console.error("Error generando/convirtiendo audio TTS:", err);
             await sock.sendMessage(
               chatId,
-              { text: "No pude generar el audio ahora, probá de nuevo." },
+              { text: `No pude enviar el audio: ${err?.message || "error desconocido"}` },
               { quoted: msg }
             );
+          } finally {
+            await fs.unlink(mp3Path).catch(() => {});
+            await fs.unlink(oggPath).catch(() => {});
           }
         }
       }

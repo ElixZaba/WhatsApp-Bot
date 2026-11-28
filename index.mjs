@@ -28,6 +28,69 @@ function elegirDeLista(lista) {
   return lista[Math.floor(Math.random() * lista.length)];
 }
 
+async function enviarAudioTTS(sock, chatId, msg, frase, filtroAudio = null) {
+  const tmpDir = os.tmpdir();
+  const idUnico = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  const mp3Path = path.join(tmpDir, `${idUnico}.mp3`);
+  const oggPath = path.join(tmpDir, `${idUnico}.ogg`);
+
+  try {
+    const base64Audio = await googleTTS.getAudioBase64(frase.slice(0, 200), {
+      lang: "es",
+      slow: false,
+      host: "https://translate.google.com",
+      timeout: 10000,
+    });
+
+    const mp3Buffer = Buffer.from(base64Audio, "base64");
+    if (!mp3Buffer.length) {
+      throw new Error("El audio generado vino vacío");
+    }
+
+    await fs.writeFile(mp3Path, mp3Buffer);
+
+    const argsFFmpeg = ["-y", "-i", mp3Path];
+    if (filtroAudio) {
+      argsFFmpeg.push("-af", filtroAudio);
+    }
+    argsFFmpeg.push(
+      "-c:a",
+      "libopus",
+      "-b:a",
+      "32k",
+      "-vbr",
+      "on",
+      "-application",
+      "voip",
+      oggPath
+    );
+
+    await execFileAsync("ffmpeg", argsFFmpeg);
+
+    const oggBuffer = await fs.readFile(oggPath);
+
+    await sock.sendMessage(
+      chatId,
+      {
+        audio: oggBuffer,
+        mimetype: "audio/ogg; codecs=opus",
+        ptt: true,
+      },
+      { quoted: msg }
+    );
+  } catch (err) {
+    console.error("Error generando/convirtiendo audio TTS:", err);
+    await sock.sendMessage(
+      chatId,
+      { text: `No pude enviar el audio: ${err?.message || "error desconocido"}` },
+      { quoted: msg }
+    );
+  } finally {
+    await fs.unlink(mp3Path).catch(() => {});
+    await fs.unlink(oggPath).catch(() => {});
+  }
+}
+
 http.createServer(async (req, res) => {
   if (req.url === "/qr") {
     if (conectado) {
@@ -175,64 +238,52 @@ async function iniciarBot() {
             );
             continue;
           }
-
-          const tmpDir = os.tmpdir();
-          const idUnico = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
-          const mp3Path = path.join(tmpDir, `${idUnico}.mp3`);
-          const oggPath = path.join(tmpDir, `${idUnico}.ogg`);
-
-          try {
-            const base64Audio = await googleTTS.getAudioBase64(frase.slice(0, 200), {
-              lang: "es",
-              slow: false,
-              host: "https://translate.google.com",
-              timeout: 10000,
-            });
-
-            const mp3Buffer = Buffer.from(base64Audio, "base64");
-            if (!mp3Buffer.length) {
-              throw new Error("El audio generado vino vacío");
-            }
-
-            await fs.writeFile(mp3Path, mp3Buffer);
-
-            await execFileAsync("ffmpeg", [
-              "-y",
-              "-i",
-              mp3Path,
-              "-c:a",
-              "libopus",
-              "-b:a",
-              "32k",
-              "-vbr",
-              "on",
-              "-application",
-              "voip",
-              oggPath,
-            ]);
-
-            const oggBuffer = await fs.readFile(oggPath);
-
+          await enviarAudioTTS(sock, chatId, msg, frase, null);
+        } else if (cmd.startsWith("!ardilla ")) {
+          const frase = texto.slice(9).trim();
+          if (!frase) {
             await sock.sendMessage(
               chatId,
-              {
-                audio: oggBuffer,
-                mimetype: "audio/ogg; codecs=opus",
-                ptt: true,
-              },
+              { text: "Escribí algo después de *!ardilla*. Ej: *!ardilla hola gente*" },
               { quoted: msg }
             );
-          } catch (err) {
-            console.error("Error generando/convirtiendo audio TTS:", err);
-            await sock.sendMessage(
-              chatId,
-              { text: `No pude enviar el audio: ${err?.message || "error desconocido"}` },
-              { quoted: msg }
-            );
-          } finally {
-            await fs.unlink(mp3Path).catch(() => {});
-            await fs.unlink(oggPath).catch(() => {});
+            continue;
           }
+          await enviarAudioTTS(
+            sock,
+            chatId,
+            msg,
+            frase,
+            "asetrate=24000*1.35,aresample=48000,atempo=0.95"
+          );
+        } else if (cmd.startsWith("!grave ")) {
+          const frase = texto.slice(7).trim();
+          if (!frase) {
+            await sock.sendMessage(
+              chatId,
+              { text: "Escribí algo después de *!grave*. Ej: *!grave hola gente*" },
+              { quoted: msg }
+            );
+            continue;
+          }
+          await enviarAudioTTS(
+            sock,
+            chatId,
+            msg,
+            frase,
+            "asetrate=24000*0.72,aresample=48000,atempo=1.05"
+          );
+        } else if (cmd.startsWith("!rapido ")) {
+          const frase = texto.slice(8).trim();
+          if (!frase) {
+            await sock.sendMessage(
+              chatId,
+              { text: "Escribí algo después de *!rapido*. Ej: *!rapido hola gente*" },
+              { quoted: msg }
+            );
+            continue;
+          }
+          await enviarAudioTTS(sock, chatId, msg, frase, "atempo=1.5");
         }
       }
     });

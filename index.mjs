@@ -104,7 +104,16 @@ async function iniciarBot() {
         const chatId = msg.key.remoteJid;
         if (!chatId || chatId === "status@broadcast") continue;
 
-        console.log("Chat ID:", chatId);
+        if (chatId.endsWith("@g.us")) {
+          try {
+            const meta = await sock.groupMetadata(chatId);
+            console.log("Grupo:", meta.subject, "| ID:", chatId);
+          } catch {
+            console.log("Grupo sin metadata | ID:", chatId);
+          }
+        } else {
+          console.log("Chat privado | ID:", chatId);
+        }
 
         const texto = (
           msg.message.conversation ||

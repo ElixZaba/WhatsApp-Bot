@@ -8,6 +8,7 @@ import pino from "pino";
 import QRCode from "qrcode";
 
 const PORT = process.env.PORT || 3000;
+const CHAT_PERMITIDO = "120363414895255011@g.us";
 let ultimoQR = null;
 let conectado = false;
 
@@ -103,17 +104,7 @@ async function iniciarBot() {
         if (!msg.message || msg.key.fromMe) continue;
         const chatId = msg.key.remoteJid;
         if (!chatId || chatId === "status@broadcast") continue;
-
-        if (chatId.endsWith("@g.us")) {
-          try {
-            const meta = await sock.groupMetadata(chatId);
-            console.log("Grupo:", meta.subject, "| ID:", chatId);
-          } catch {
-            console.log("Grupo sin metadata | ID:", chatId);
-          }
-        } else {
-          console.log("Chat privado | ID:", chatId);
-        }
+        if (chatId !== CHAT_PERMITIDO) continue;
 
         const texto = (
           msg.message.conversation ||

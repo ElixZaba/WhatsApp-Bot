@@ -104,6 +104,8 @@ async function iniciarBot() {
         const chatId = msg.key.remoteJid;
         if (!chatId || chatId === "status@broadcast") continue;
 
+        console.log("Chat ID:", chatId);
+
         const texto = (
           msg.message.conversation ||
           msg.message.extendedTextMessage?.text ||

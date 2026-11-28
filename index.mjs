@@ -5,12 +5,45 @@ import makeWASocket, {
   fetchLatestBaileysVersion,
 } from "@whiskeysockets/baileys";
 import pino from "pino";
-import qrcode from "qrcode-terminal";
+import QRCode from "qrcode";
 
 const PORT = process.env.PORT || 3000;
-http.createServer((req, res) => {
-  res.writeHead(200, { "Content-Type": "text/plain" });
-  res.end("Bot activo\n");
+let ultimoQR = null;
+let conectado = false;
+
+http.createServer(async (req, res) => {
+  if (req.url === "/qr") {
+    if (conectado) {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end("<h2>Bot ya conectado a WhatsApp.</h2>");
+      return;
+    }
+    if (!ultimoQR) {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end("<h2>Todavia no hay QR generado. Esperá unos segundos y recargá (F5).</h2>");
+      return;
+    }
+    try {
+      const dataUrl = await QRCode.toDataURL(ultimoQR, { width: 320, margin: 2 });
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(`
+        <html>
+          <body style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;background:#111;color:#fff;">
+            <h2>Escaneá este QR con WhatsApp</h2>
+            <img src="${dataUrl}" alt="QR WhatsApp" />
+            <p>Si vence, recargá la página con F5.</p>
+          </body>
+        </html>
+      `);
+    } catch (e) {
+      res.writeHead(500, { "Content-Type": "text/plain" });
+      res.end("Error generando imagen QR");
+    }
+    return;
+  }
+
+  res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+  res.end("Bot activo. Usá /qr para ver el codigo QR.\n");
 }).listen(PORT, () => {
   console.log(`Servidor web escuchando en puerto ${PORT}`);
 });
@@ -38,17 +71,21 @@ async function iniciarBot() {
       const { connection, lastDisconnect, qr } = update;
 
       if (qr) {
-        console.log("\nEscaneá este código QR con WhatsApp:\n");
-        qrcode.generate(qr, { small: true });
+        ultimoQR = qr;
+        conectado = false;
+        console.log("Nuevo QR disponible en /qr");
       }
 
       if (connection === "open") {
         reconectando = false;
+        conectado = true;
+        ultimoQR = null;
         console.log("Bot conectado y listo.");
       }
 
       if (connection === "close") {
         reconectando = false;
+        conectado = false;
         const statusCode = lastDisconnect?.error?.output?.statusCode;
         const cerroSesion = statusCode === DisconnectReason.loggedOut;
 

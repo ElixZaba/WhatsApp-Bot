@@ -194,6 +194,20 @@ async function iniciarBot() {
 
         if (cmd === "!ping") {
           await sock.sendMessage(chatId, { text: "pong" }, { quoted: msg });
+        } else if (cmd === "!ayuda" || cmd === "!comandos") {
+          const menu = [
+            "🤖 *Comandos disponibles:*",
+            "• *!ping* — responde pong",
+            "• *!dado* — número del 1 al 6",
+            "• *!moneda* — cara o seca",
+            "• *!elegir op1 | op2* — elige al azar",
+            "• *!ruleta* — ruleta del 1 al 6",
+            "• *!pregunta <texto>* — bola mágica",
+            "• *!ship <texto>* — porcentaje de compatibilidad",
+            "• *!decir / !voz <texto>* — nota de voz",
+            "• *!ardilla / !grave / !rapido / !robot <texto>* — voces con efecto",
+          ].join("\n");
+          await sock.sendMessage(chatId, { text: menu }, { quoted: msg });
         } else if (cmd === "!dado") {
           const num = azar(1, 6);
           await sock.sendMessage(chatId, { text: `🎲 Salió el *${num}*` }, { quoted: msg });
@@ -228,6 +242,41 @@ async function iniciarBot() {
               ? "💥 *¡BANG!* Te tocó el 1."
               : `😅 Clic... safaste (salió el *${tiro}*).`;
           await sock.sendMessage(chatId, { text: msgRuleta }, { quoted: msg });
+        } else if (cmd.startsWith("!pregunta ")) {
+          const duda = texto.slice(10).trim();
+          if (!duda) {
+            await sock.sendMessage(
+              chatId,
+              { text: "Escribí una pregunta. Ej: *!pregunta ¿hoy sale algo?*" },
+              { quoted: msg }
+            );
+            continue;
+          }
+          const respuesta = elegirDeLista([
+            "Sí, de una.",
+            "Ni ahí.",
+            "Capaz que sí, capaz que no.",
+            "Preguntame más tarde.",
+            "Sin dudas.",
+            "Hoy no es el día.",
+          ]);
+          await sock.sendMessage(chatId, { text: `🎱 *${respuesta}*` }, { quoted: msg });
+        } else if (cmd.startsWith("!ship ")) {
+          const pareja = texto.slice(6).trim();
+          if (!pareja) {
+            await sock.sendMessage(
+              chatId,
+              { text: "Usalo así: *!ship Juan y Ana*" },
+              { quoted: msg }
+            );
+            continue;
+          }
+          const porcentaje = azar(0, 100);
+          await sock.sendMessage(
+            chatId,
+            { text: `💘 *${pareja}* tiene un *${porcentaje}%* de compatibilidad.` },
+            { quoted: msg }
+          );
         } else if (cmd.startsWith("!decir ") || cmd.startsWith("!voz ")) {
           const frase = texto.slice(7).trim();
           if (!frase) {
@@ -284,6 +333,23 @@ async function iniciarBot() {
             continue;
           }
           await enviarAudioTTS(sock, chatId, msg, frase, "atempo=1.5");
+        } else if (cmd.startsWith("!robot ")) {
+          const frase = texto.slice(7).trim();
+          if (!frase) {
+            await sock.sendMessage(
+              chatId,
+              { text: "Escribí algo después de *!robot*. Ej: *!robot modo robot activado*" },
+              { quoted: msg }
+            );
+            continue;
+          }
+          await enviarAudioTTS(
+            sock,
+            chatId,
+            msg,
+            frase,
+            "afftfilt=real='hypot(re,im)':imag='0',asetrate=24000*0.92,aresample=48000"
+          );
         }
       }
     });
